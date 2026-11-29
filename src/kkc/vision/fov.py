@@ -50,9 +50,12 @@ def build_model(pretrained: bool = True):
 
 
 def exif_fov(path) -> float | None:
-    """사진 EXIF의 35mm 환산 초점거리 → 화각(°). 없으면 None (학습에서 제외)."""
-    focal = Image.open(path).getexif().get_ifd(0x8769).get(41989)  # FocalLengthIn35mmFilm
-    return fov_from_focal_35mm(float(focal)) if focal else None
+    """사진 EXIF의 35mm 환산 초점거리 × 디지털 줌 → 화각(°). 없으면 None (학습에서 제외).
+    갤럭시 0.6x·0.7x 등은 초광각(13mm)으로 찍고 가운데를 잘라 확대해서 35mm 값은 그대로, DigitalZoomRatio만 바뀐다."""
+    ifd = Image.open(path).getexif().get_ifd(0x8769)
+    focal = ifd.get(41989)  # FocalLengthIn35mmFilm
+    zoom = float(ifd.get(41988) or 0) or 1.0  # DigitalZoomRatio, 0 = 안 씀
+    return fov_from_focal_35mm(float(focal) * zoom) if focal else None
 
 
 MEAN, STD = (0.485, 0.456, 0.406), (0.229, 0.224, 0.225)  # ImageNet 정규화

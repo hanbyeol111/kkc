@@ -34,3 +34,14 @@ def test_save_with_focal_roundtrip(tmp_path):
     p = tmp_path / "a.jpg"
     save_with_focal(Image.new("RGB", (32, 24)), 13, p)
     assert exif_fov(p) == fov_from_focal_35mm(13)
+
+
+def test_digital_zoom_changes_label(tmp_path):
+    # 갤럭시 0.7x·0.8x = 13mm 초광각으로 찍고 가운데를 잘라 확대 → 35mm 값은 13 그대로, DigitalZoomRatio만 바뀜
+    assert photo_focal(_page(DigitalZoomRatio=1.53)) == 13 * 1.53
+    assert photo_focal(_page(DigitalZoomRatio=0)) == 13  # EXIF 규격: 0 = 디지털 줌 안 씀
+    p = tmp_path / "z.jpg"
+    exif = Image.Exif()
+    exif.get_ifd(0x8769).update({41989: 13, 41988: 1.27})
+    Image.new("RGB", (40, 30)).save(p, exif=exif)
+    assert exif_fov(p) == fov_from_focal_35mm(13 * 1.27)

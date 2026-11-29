@@ -23,7 +23,11 @@ def photo_focal(page: dict) -> float | None:
     ok = (info.get("mime") == "image/jpeg" and meta.get("Make") and meta.get("Model")
           and isinstance(focal, (int, float)) and focal > 0
           and lic.startswith(LICENSES) and not any(w in text for w in NOT_PHOTO))
-    return float(focal) if ok else None
+    try:  # 디지털 줌(0.7x 등)이면 실제 환산 초점거리 = 렌즈 값 × 배율, 0 = 안 씀
+        zoom = float(meta.get("DigitalZoomRatio") or 0) or 1.0
+    except (TypeError, ValueError):
+        zoom = 1.0
+    return float(focal) * zoom if ok else None
 
 
 def save_with_focal(img: Image.Image, focal_35mm: float, path: Path) -> None:
