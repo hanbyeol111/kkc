@@ -30,7 +30,7 @@ from kkc.commute.subway import nearest_station_by_walk, region_commute  # noqa: 
 from kkc.price.model import BTYPES, ROOMS, band_for, converted_rent, price_gap  # noqa: E402
 from kkc.ranking.rank import commute_relax, score_regions, tradeoff_suggestions  # noqa: E402
 from kkc.ui import SORTS, gap_label, pick_photo, sort_regions, tradeoff_lines  # noqa: E402
-from kkc.vision.fov import (STD_FOV_DEG, crop_ratio, load_fov_model, predict_fov,  # noqa: E402
+from kkc.vision.fov import (STD_FOV_DEG, WIDE_FOV_DEG, crop_ratio, load_fov_model, predict_fov,  # noqa: E402
                             restore_standard_view, wide_angle_flag)
 
 REGIONS, STATIONS, DEALS, DONGS, DEALS_DONG, PRICE, SUBWAY, FOV = (ROOT / p for p in (
@@ -773,8 +773,10 @@ else:
             tone = "warn" if crop_ratio(est) < 0.9 else "good"
             right = (f'<div class="db-fv"><h3>사진 화각 분석</h3><div class="d"><b style="color:{"#B26A00" if tone == "warn" else "#12A150"}">'
                      f'{est:.0f}°</b><span class="db-tg {tone}" style="font-size:13px;margin:0">{wide_angle_flag(est)}</span></div>'
-                     f'<p>표준 렌즈(약 {STD_FOV_DEG:.0f}°)보다 넓게 찍히면 방이 실제보다 넓어 보일 수 있어요. 오른쪽은 1x로 찍었을 때 '
-                     f'보이는 범위(가로·세로 {crop_ratio(est) * 100:.0f}%)예요. 참고 정보이며 허위 매물 판정이 아니에요.'
+                     f'<p>표준 렌즈(약 {STD_FOV_DEG:.0f}°)보다 넓게 찍히면 방이 실제보다 넓어 보일 수 있어요. '
+                     + (f'오른쪽은 1x로 찍었을 때 보이는 범위(가로·세로 {crop_ratio(est) * 100:.0f}%)예요. ' if crop_ratio(est) < 1
+                        else f'이 사진은 {WIDE_FOV_DEG:.0f}°보다 좁아 표준에 가까워서 자르지 않았어요. ')
+                     + '참고 정보이며 허위 매물 판정이 아니에요.'
                      + (' <b>지금은 예시예요 — 아래에서 매물 사진을 올려 보세요.</b>' if sample else '') + '</p></div>')
         else:
             right = ('<div class="db-fv"><h3>사진 화각 분석</h3><p>사진을 올리면 화각을 추정하고, 사람 눈에 가까운 표준 렌즈(1x) '

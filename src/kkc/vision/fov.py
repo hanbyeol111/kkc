@@ -12,6 +12,7 @@ from pathlib import Path
 from PIL import Image
 
 STD_FOV_DEG = 69.4  # 35mm 환산 26mm(스마트폰 1x)의 수평 화각
+WIDE_FOV_DEG = 85.0  # 이 이상이면 '넓어 보일 수 있음' + 1x로 잘라 보여 줌 (약 0.8x보다 넓은 사진)
 
 
 def fov_from_focal_35mm(focal_mm: float, sensor_w: float = 36.0) -> float:
@@ -20,8 +21,10 @@ def fov_from_focal_35mm(focal_mm: float, sensor_w: float = 36.0) -> float:
 
 
 def crop_ratio(est_fov_deg: float, std_fov_deg: float = STD_FOV_DEG) -> float:
-    if est_fov_deg <= std_fov_deg:
-        return 1.0  # 이미 표준 이하 → 그대로
+    # 광각 판정 기준 미만이면 그대로: 모델이 1x 사진을 70~84°로 보는 오차 때문에 멀쩡한 사진을 잘라 '좁은 방'처럼
+    # 보이게 하지 않도록. 화면 문구(wide_angle_flag)와 자르기가 같은 기준이라 서로 어긋나지 않는다.
+    if est_fov_deg < WIDE_FOV_DEG:
+        return 1.0
     return math.tan(math.radians(std_fov_deg) / 2) / math.tan(math.radians(est_fov_deg) / 2)
 
 
@@ -34,7 +37,7 @@ def restore_standard_view(img: Image.Image, est_fov_deg: float) -> Image.Image:
     return img.crop(box).resize((w, h), Image.LANCZOS)
 
 
-def wide_angle_flag(est_fov_deg: float, threshold_deg: float = 85.0) -> str:
+def wide_angle_flag(est_fov_deg: float, threshold_deg: float = WIDE_FOV_DEG) -> str:
     """허위 판정이 아니라 참고 정보로만 표시."""
     return "실제보다 넓어 보일 수 있음" if est_fov_deg >= threshold_deg else "표준 화각에 가까움"
 

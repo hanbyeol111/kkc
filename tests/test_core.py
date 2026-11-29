@@ -27,6 +27,9 @@ def test_fov_math():
     assert fov_from_focal_35mm(13) == pytest.approx(108.3, abs=0.2)
     assert crop_ratio(69.4) == 1.0
     assert crop_ratio(108.3) == pytest.approx(0.5, abs=0.01)  # 0.5x → 절반 크롭
+    # 광각 판정(85°) 미만이면 자르지 않는다: 모델이 1x 사진을 80°대로 볼 때 멀쩡한 사진을 잘라 내지 않게
+    assert crop_ratio(84.9) == 1.0 and crop_ratio(80) == 1.0
+    assert crop_ratio(85) < 1.0 and crop_ratio(94.9) == pytest.approx(0.64, abs=0.01)  # 0.7x는 자른다
 
 
 def test_restore_keeps_size():
