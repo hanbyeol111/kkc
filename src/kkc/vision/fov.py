@@ -64,19 +64,27 @@ def _to_tensor(img: Image.Image):
 
 
 def train_fov(image_dir, epochs: int = 10, lr: float = 1e-4, batch: int = 16,
-              out="models/fov.pt", pretrained: bool = True, seed: int = 42):
-    """image_dir 아래 jpg 중 EXIF 초점거리가 있는 사진으로 화각 회귀 학습. 반환: (model, 검증 MAE[°])."""
+              out="models/fov.pt", pretrained: bool = True, seed: int = 42, val_from=None):
+    """image_dir(폴더 하나 또는 여러 개) 아래 jpg 중 EXIF 초점거리가 있는 사진으로 화각 회귀 학습.
+    val_from: 검증 20%를 이 폴더들의 사진에서만 뽑는다. 파노라마에서 만든 사진처럼 같은 방이 여러 장이면
+    학습·검증에 같은 방이 섞여 점수가 부풀어서, 검증은 실제 사진으로만 한다. 반환: (model, 검증 MAE[°])."""
     import random
+    import statistics
 
     import torch
 
-    data = [(p, f) for p in sorted(Path(image_dir).rglob("*"))
+    dirs = [image_dir] if isinstance(image_dir, (str, Path)) else image_dir
+    data = [(p, f) for d in dirs for p in sorted(Path(d).rglob("*"))
             if p.suffix.lower() in {".jpg", ".jpeg"} and (f := exif_fov(p))]
     if len(data) < 2:
         raise ValueError(f"{image_dir}: EXIF 초점거리 있는 jpg가 2장 미만")
     random.Random(seed).shuffle(data)
-    n_va = max(1, len(data) // 5)
-    va, tr = data[:n_va], data[n_va:]
+    roots = [Path(v).resolve() for v in val_from or []]
+    pool = [x for x in data if not roots or any(r in x[0].resolve().parents for r in roots)]
+    va = pool[:max(1, len(pool) // 5)]
+    tr = [x for x in data if x not in va]
+    mid = statistics.median(f for _, f in tr)  # 아무것도 안 배우고 중앙값만 찍을 때와 비교해야 성능을 안다
+    print(f"학습 {len(tr)}장 · 검증 {len(va)}장 · 기준선(항상 {mid:.0f}°) MAE {sum(abs(f - mid) for _, f in va) / len(va):.1f}°")
 
     torch.manual_seed(seed)
     model = build_model(pretrained)
