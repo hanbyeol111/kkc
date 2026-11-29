@@ -30,3 +30,18 @@ def test_yaw_and_pitch():
     v = equirect_to_persp(_lon_pano(), 60, yaw_deg=90, pitch_deg=20, w=101, h=101)
     assert v[50, 50, 0] == pytest.approx(90, abs=0.6)  # 오른쪽으로 90° 돌린 방향
     assert v[50, 50, 1] == pytest.approx(20, abs=0.6)  # 위로 20° 든 방향
+
+
+def test_letterbox_keeps_aspect():
+    # 찌그러뜨리면 선 기울기(화각 단서)가 바뀐다 → 비율을 지키고 남는 곳은 0(정규화 후 평균색)으로 채운다
+    from PIL import Image
+    from kkc.vision.fov import _to_tensor
+    t = _to_tensor(Image.new("RGB", (400, 200), (255, 255, 255)))
+    assert tuple(t.shape) == (3, 224, 224)
+    assert t[:, :50, :].abs().max() < 0.05 and t[:, 112, :].min() > 1.5  # 위쪽은 여백, 가운데는 흰 사진
+
+
+def test_standard_aspect_rejects_cropped():
+    from kkc.vision.fov import standard_aspect
+    assert standard_aspect((4000, 3000)) and standard_aspect((1080, 1920)) and standard_aspect((6000, 4000))
+    assert not standard_aspect((1024, 700)) and not standard_aspect((1000, 1000))  # 잘라 낸 비율

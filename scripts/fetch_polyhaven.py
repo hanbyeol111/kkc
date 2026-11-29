@@ -65,7 +65,10 @@ for name in ROOMS:
         focal = rng.choices(FOCALS, WEIGHTS)[0]
         yaw = k * 360 / args.views + rng.uniform(-10, 10)
         pitch = rng.uniform(-12, 6)  # 매물 사진은 대개 수평이거나 살짝 아래를 본다
-        img = equirect_to_persp(pano, fov_from_focal_35mm(focal), yaw, pitch, w=640, h=480)
+        # 3장 중 1장은 세로 사진(매물 사진에 흔함). 라벨은 긴 변 기준이라 세로면 가로 화각 = 짧은 변(24mm) 기준
+        portrait = k % 3 == 2
+        w, h, sensor = (480, 640, 24.0) if portrait else (640, 480, 36.0)
+        img = equirect_to_persp(pano, fov_from_focal_35mm(focal, sensor), yaw, pitch, w=w, h=h)
         dst = out / f"{name}_{k:02d}.jpg"
         save_with_focal(Image.fromarray(np.clip(img, 0, 255).astype(np.uint8)), focal, dst)
         rows.append([dst.name, name, f"https://polyhaven.com/a/{name}", ", ".join(info.get("authors", {})),

@@ -55,12 +55,25 @@ def exif_fov(path) -> float | None:
     return fov_from_focal_35mm(float(focal)) if focal else None
 
 
-def _to_tensor(img: Image.Image):
-    # 가운데 크롭을 하면 화각 자체가 바뀌므로 전체를 224×224로 줄이기만 한다 (ImageNet 정규화).
+MEAN, STD = (0.485, 0.456, 0.406), (0.229, 0.224, 0.225)  # ImageNet 정규화
+CAMERA_ASPECTS = (4 / 3, 3 / 2, 16 / 9)  # 폰·카메라 원본 비율. 이 밖이면 잘라 낸 사진 → EXIF 화각이 틀림
+
+
+def standard_aspect(size: tuple[int, int], tol: float = 0.02) -> bool:
+    long, short = max(size), min(size)
+    return any(abs(long / short - a) <= tol * a for a in CAMERA_ASPECTS)
+
+
+def _to_tensor(img: Image.Image, size: int = 224):
+    """비율을 지켜 긴 변을 size로 줄이고 남는 곳은 평균색(정규화 후 0)으로 채운다.
+    가운데 크롭은 화각을 바꾸고, 정사각형으로 찌그러뜨리면 선 기울기(화각 단서)가 바뀌어서 둘 다 안 된다."""
     from torchvision import transforms as T
-    tf = T.Compose([T.Resize((224, 224)), T.ToTensor(),
-                    T.Normalize([0.485, 0.456, 0.406], [0.229, 0.224, 0.225])])
-    return tf(img.convert("RGB"))
+    img = img.convert("RGB")
+    s = size / max(img.size)
+    img = img.resize((max(1, round(img.width * s)), max(1, round(img.height * s))), Image.BILINEAR)
+    canvas = Image.new("RGB", (size, size), tuple(round(m * 255) for m in MEAN))
+    canvas.paste(img, ((size - img.width) // 2, (size - img.height) // 2))
+    return T.Normalize(MEAN, STD)(T.ToTensor()(canvas))
 
 
 def train_fov(image_dir, epochs: int = 10, lr: float = 1e-4, batch: int = 16,
@@ -75,7 +88,7 @@ def train_fov(image_dir, epochs: int = 10, lr: float = 1e-4, batch: int = 16,
 
     dirs = [image_dir] if isinstance(image_dir, (str, Path)) else image_dir
     data = [(p, f) for d in dirs for p in sorted(Path(d).rglob("*"))
-            if p.suffix.lower() in {".jpg", ".jpeg"} and (f := exif_fov(p))]
+            if p.suffix.lower() in {".jpg", ".jpeg"} and (f := exif_fov(p)) and standard_aspect(Image.open(p).size)]
     if len(data) < 2:
         raise ValueError(f"{image_dir}: EXIF 초점거리 있는 jpg가 2장 미만")
     random.Random(seed).shuffle(data)
@@ -94,8 +107,11 @@ def train_fov(image_dir, epochs: int = 10, lr: float = 1e-4, batch: int = 16,
         for i in range(0, len(rows), batch):
             chunk = rows[i:i + batch]
             imgs = [Image.open(p) for p, _ in chunk]
-            if flip:  # 좌우 반전은 화각을 안 바꿈
-                imgs = [im.transpose(Image.FLIP_LEFT_RIGHT) if random.random() < 0.5 else im for im in imgs]
+            if flip:  # 좌우 반전·밝기·색 변형은 화각을 안 바꿈 (파노라마 사진을 실제 폰 사진 쪽으로)
+                from torchvision import transforms as T
+                jitter = T.ColorJitter(0.3, 0.3, 0.3, 0.03)
+                imgs = [jitter(im.convert("RGB").transpose(Image.FLIP_LEFT_RIGHT) if random.random() < 0.5
+                               else im.convert("RGB")) for im in imgs]
             yield torch.stack([_to_tensor(im) for im in imgs]), torch.tensor([f for _, f in chunk])
 
     for _ in range(epochs):
