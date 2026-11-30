@@ -22,7 +22,7 @@ import joblib
 import pandas as pd
 import streamlit as st
 import streamlit.components.v1 as components
-from PIL import Image
+from PIL import Image, ImageOps
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
@@ -31,7 +31,7 @@ from kkc.price.model import BTYPES, ROOMS, band_for, converted_rent, price_gap  
 from kkc.ranking.rank import commute_relax, score_regions, tradeoff_suggestions  # noqa: E402
 from kkc.ui import SORTS, gap_label, pick_photo, sort_regions, tradeoff_lines  # noqa: E402
 from kkc.vision.fov import (STD_FOV_DEG, WIDE_FOV_DEG, crop_ratio, load_fov_model, predict_fov,  # noqa: E402
-                            restore_standard_view, wide_angle_flag)
+                            restore_standard_view, upload_exif_fov, wide_angle_flag)
 
 REGIONS, STATIONS, DEALS, DONGS, DEALS_DONG, PRICE, SUBWAY, FOV = (ROOT / p for p in (
     "data/processed/regions.csv", "data/processed/stations.csv", "data/processed/deals.csv", "data/processed/dongs.csv",
@@ -743,10 +743,14 @@ else:
             pick = (st.selectbox("매물", names, key="pick3", label_visibility="collapsed", width=200)
                     if names else None)
             up = st.file_uploader("매물 사진 올리기", type=["jpg", "jpeg", "png"], label_visibility="collapsed")
-        est, sample = None, False
+        est, sample, by_exif = None, False, False
         if up:
-            img = Image.open(up).convert("RGB")
-            est = predict_fov(fov_model, img) if fov_model else None
+            raw = Image.open(up)
+            est = upload_exif_fov(raw)  # 폰 원본이면 EXIF 초점거리로 정확히 계산, 없을 때만 AI 추정
+            by_exif = est is not None
+            img = ImageOps.exif_transpose(raw).convert("RGB")  # 세로로 찍은 폰 사진을 똑바로 (학습 때와 같게)
+            if est is None:
+                est = predict_fov(fov_model, img) if fov_model else None
             if est is None:
                 with info_box, st.container(key="pick"):
                     est = st.number_input("추정 화각(°) — 화각 모델(models/fov.pt) 학습 전 임시 입력", 40.0, 130.0, 108.0)
@@ -773,7 +777,8 @@ else:
             tone = "warn" if crop_ratio(est) < 0.9 else "good"
             right = (f'<div class="db-fv"><h3>사진 화각 분석</h3><div class="d"><b style="color:{"#B26A00" if tone == "warn" else "#12A150"}">'
                      f'{est:.0f}°</b><span class="db-tg {tone}" style="font-size:13px;margin:0">{wide_angle_flag(est)}</span></div>'
-                     f'<p>표준 렌즈(약 {STD_FOV_DEG:.0f}°)보다 넓게 찍히면 방이 실제보다 넓어 보일 수 있어요. '
+                     + (f'<p style="margin:2px 0 6px">{"사진 정보(EXIF)의 초점거리로 계산한 값이에요." if by_exif else "AI가 사진만 보고 추정한 값이에요."}</p>' if not sample else '')
+                     + f'<p>표준 렌즈(약 {STD_FOV_DEG:.0f}°)보다 넓게 찍히면 방이 실제보다 넓어 보일 수 있어요. '
                      + (f'오른쪽은 1x로 찍었을 때 보이는 범위(가로·세로 {crop_ratio(est) * 100:.0f}%)예요. ' if crop_ratio(est) < 1
                         else f'이 사진은 {WIDE_FOV_DEG:.0f}°보다 좁아 표준에 가까워서 자르지 않았어요. ')
                      + '참고 정보이며 허위 매물 판정이 아니에요.'

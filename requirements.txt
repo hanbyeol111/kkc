@@ -5,6 +5,7 @@ scikit-learn
 lightgbm        # Learning-to-Rank (lambdarank)
 torch
 torchvision     # EfficientNet-B0
+tensorboard     # 화각 학습 과정 그래프
 pillow
 streamlit
 pytest

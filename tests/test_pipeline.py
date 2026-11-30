@@ -108,6 +108,17 @@ def test_exif_fov(tmp_path):
     assert exif_fov(tmp_path / "noexif.jpg") is None
 
 
+def test_upload_exif_fov_trusts_only_uncropped_photos(tmp_path):
+    from kkc.vision.fov import upload_exif_fov
+    _photo(tmp_path / "a.jpg", 13, "red")
+    assert upload_exif_fov(Image.open(tmp_path / "a.jpg")) == pytest.approx(108.3, abs=0.2)  # 앱은 업로드 이미지를 바로 받는다
+    assert upload_exif_fov(Image.new("RGB", (40, 30))) is None  # EXIF 없음 → 모델 추정으로
+    exif = Image.Exif()
+    exif.get_ifd(0x8769)[41989] = 13
+    Image.new("RGB", (40, 20)).save(tmp_path / "cut.jpg", exif=exif)
+    assert upload_exif_fov(Image.open(tmp_path / "cut.jpg")) is None  # 2:1로 잘린 사진은 EXIF 화각이 틀림
+
+
 def test_train_and_predict_fov_smoke(tmp_path):
     for i in range(4):
         _photo(tmp_path / f"w{i}.jpg", 13, "red")

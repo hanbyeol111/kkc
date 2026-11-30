@@ -1,8 +1,7 @@
 {
-  "0": "test_core.py",
+  "0": "test_commons.py",
   "1": "AI 자취방 추천 서비스 — 제안서 초안 (팀 KKC)",
-  "2": "SubwayGraph",
-  "3": "test_pipeline.py",
+  "2": "pandas",
   "4": "pandas",
   "5": "KKC · AI 자취방 추천 서비스 — Claude 작업 규칙",
   "7": ".claude/CLAUDE.md",
@@ -16,7 +15,6 @@
   "15": "streamlit_app.py",
   "16": "ui.py",
   "17": "test_core.py",
-  "18": "DataFrame",
-  "19": "Series",
-  "20": "build_data.py"
+  "18": "augment",
+  "20": "fov.py"
 }
